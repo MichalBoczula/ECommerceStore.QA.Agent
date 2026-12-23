@@ -1,3 +1,38 @@
 # ECommerceStore.QA.Agent
 
-Microsoft Foundry Hosted Agent for functional test planning from approved BA processes and versioned E2E authoring material.
+Microsoft Foundry Hosted Agent for single-service functional test planning. The Responses server accepts the two pinned QA API documents and makes one structured model call. It returns a candidate for QA validation and human review. It has no GitHub, Jira or database client and cannot publish or execute tests.
+
+## Contract
+
+The [QA API](https://github.com/MichalBoczula/ECommerceStore.QA/tree/7d110abf31f2cc8a2c8d72a457a5c0ee18899497) owns BA handoff validation, session storage and the pinned E2E source files. Use the same author session for both calls.
+
+| Input property | Entire JSON response from QA |
+| --- | --- |
+| `preparedInput` | `PUT /api/v1/sessions/{sessionId}/test-plans/{planId}/input` |
+| `authoringContext` | `PUT /api/v1/sessions/{sessionId}/e2e-context` |
+
+Serialize that envelope as the user input string for `POST /responses` with `store: false`. Use a UUID in `x-client-run-id` for correlation. Send only QA-approved input from an authorized caller. Hash checks detect mismatches but do not authenticate the document issuer.
+
+The runtime verifies the canonical planning input hash, the E2E revision and template pins, all seven file hashes and source references. It reads [planner instructions](src/ecommerce_store_qa_agent/planner.md) from the installed package. The model returns one proposed, partial or blocked entry per criterion. The runtime verifies coverage, unique scenario IDs and criterion-specific citations and adds the verified input digest.
+
+On a completed response, parse the output text as a JSON object and submit it unchanged to QA's `POST /api/v1/sessions/{sessionId}/test-plans/{planId}/validate`. Review the actual business assertions and any gaps before authoring features. The QA client integration and Terraform promotion are separate changes.
+
+## Local verification
+
+Use Python 3.14.7 and uv 0.12.18. Run `bash scripts/ci.sh` for the locked install, lint, formatting, offline Responses tests and wheel build. Tests use synthetic [input](tests/fixtures/request.json) and a [model stub](tests/fixtures/model-plan.json). No real model credentials are needed for tests.
+
+For a real model call, authenticate with Azure locally and set `FOUNDRY_PROJECT_ENDPOINT` to the project URL ending in `/api/projects/<project>`. Foundry provides this endpoint when hosted. The deployment defaults to `gpt-6-luna` and must support Responses structured outputs. Override it with `MODEL_DEPLOYMENT_NAME`. Set `QA_MAX_OUTPUT_TOKENS` to override the default 6000. Start with `uv run --locked python -m ecommerce_store_qa_agent.main`.
+
+```sh
+curl -fsS http://localhost:8088/readiness
+jq -Rs '{input: ., store: false}' tests/fixtures/request.json | \
+  curl -fsS -H 'Content-Type: application/json' --data-binary @- http://localhost:8088/responses
+```
+
+Check the response status even for HTTP 200. Discard incomplete responses. Failed responses report `metadata.qa_error_code`. Invalid inputs fail before model invocation. Invalid schemas and coverage mismatches return no candidate. The model timeout is 105 seconds with retries disabled. Application Insights export uses `APPLICATIONINSIGHTS_CONNECTION_STRING` when configured. Keep message content capture disabled.
+
+## Release
+
+Pull requests run the offline suite, build a non-root linux/amd64 image, check readiness and invalid-input handling with networking disabled, and run Trivy. Publication uses the same verified archive on main pushes or manual main runs. Configure `DOCKER_USER` and `DOCKER_TOKEN` in GitHub Actions. Use the digest from the `image-reference` artifact for `docker.io/mb0101/ecommerce-store-qa-agent`.
+
+The intended Foundry name is `ecommerce-quality-assurance-hosted`. Deploy a candidate with Terraform and smoke-test its exact version and digest before pointing QA API at it. CI does not deploy to Azure.

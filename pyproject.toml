@@ -1,0 +1,45 @@
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ecommerce-store-qa-agent"
+version = "0.1.0"
+description = "Hosted agent runtime for the ECommerce Store functional QA planner."
+readme = "README.md"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+    "azure-ai-agentserver-core>=2.3,<3",
+    "azure-ai-agentserver-responses==2.4.0",
+    "azure-ai-projects>=2.11,<3",
+    "azure-core>=1.37,<2",
+    "azure-identity>=1.25,<2",
+    "openai>=3,<4",
+    "opentelemetry-api>=1.40,<2",
+    "pydantic>=2.11,<3",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.13,<3",
+    "opentelemetry-sdk>=1.40,<2",
+    "pytest>=9.0.3,<10",
+    "ruff>=0.12,<1",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ecommerce_store_qa_agent"]
+
+[tool.pytest.ini_options]
+addopts = "--strict-config --strict-markers"
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "RUF"]
+
+[tool.uv]
+required-version = "==0.12.18"
