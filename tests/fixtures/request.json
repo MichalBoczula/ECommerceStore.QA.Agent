@@ -1,0 +1,232 @@
+{
+  "preparedInput": {
+    "inputSha256": "b0b6b7353eb66f4c4995bde022558cb612328c061b9c844d0053536401533815",
+    "context": {
+      "ba": {
+        "baSessionId": "00000000-0000-0000-0000-000000000001",
+        "baRunId": "00000000-0000-0000-0000-000000000002",
+        "draftSha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "jiraIssueKey": "DEMO-1",
+      "service": "products",
+      "method": "GET",
+      "path": "/mobile-phones",
+      "draft": {
+        "schemaVersion": 1,
+        "snapshotId": "synthetic",
+        "evidenceExchangeId": "00000000-0000-0000-0000-000000000003",
+        "process": {
+          "title": "Browse phones",
+          "actors": [
+            {
+              "id": "api",
+              "name": "Products"
+            }
+          ],
+          "steps": [
+            {
+              "id": "start",
+              "actorId": "api",
+              "label": "start",
+              "kind": "start",
+              "actionType": "request",
+              "sourceIds": [
+                "contract"
+              ]
+            },
+            {
+              "id": "task",
+              "actorId": "api",
+              "label": "task",
+              "kind": "task",
+              "actionType": "validation",
+              "sourceIds": [
+                "contract"
+              ]
+            },
+            {
+              "id": "end",
+              "actorId": "api",
+              "label": "end",
+              "kind": "end",
+              "actionType": "response",
+              "sourceIds": [
+                "contract"
+              ]
+            }
+          ],
+          "transitions": [
+            {
+              "fromId": "start",
+              "toId": "task",
+              "kind": "main",
+              "condition": "",
+              "sourceIds": [
+                "contract"
+              ]
+            },
+            {
+              "fromId": "task",
+              "toId": "end",
+              "kind": "main",
+              "condition": "",
+              "sourceIds": [
+                "contract"
+              ]
+            }
+          ],
+          "description": [
+            {
+              "text": "List active phones",
+              "sourceIds": [
+                "contract"
+              ]
+            }
+          ],
+          "validationRules": [
+            {
+              "stepId": "task",
+              "field": "amount",
+              "rule": "Positive integer",
+              "onFailure": "HTTP 400 for zero and negative values",
+              "evidence": "documented",
+              "sourceIds": [
+                "validation"
+              ]
+            }
+          ],
+          "acceptanceCriteria": [
+            {
+              "title": "Limit the catalogue",
+              "given": "Three active phones",
+              "when": "GET /mobile-phones?amount=2",
+              "then": "HTTP 200 returns two active phones ordered by name then ID",
+              "sourceIds": [
+                "contract"
+              ]
+            },
+            {
+              "title": "Reject a nonpositive amount",
+              "given": "Catalogue history recorded",
+              "when": "Request amount 0 or -1",
+              "then": "HTTP 400 and no changes to catalogue or history",
+              "sourceIds": [
+                "validation"
+              ]
+            },
+            {
+              "title": "Return an empty list",
+              "given": "No phones exist",
+              "when": "Request amount 3",
+              "then": "HTTP 200 with []",
+              "sourceIds": [
+                "empty"
+              ]
+            },
+            {
+              "title": "Handle read failure",
+              "given": "Repository unavailable",
+              "when": "Request amount 1",
+              "then": "HTTP 500 with no exception details",
+              "sourceIds": [
+                "failure"
+              ]
+            }
+          ],
+          "openQuestions": [
+            "What happens if amount is missing?"
+          ]
+        },
+        "sources": [
+          {
+            "id": "contract",
+            "title": "Limit the catalogue",
+            "service": "products",
+            "snapshotId": "synthetic",
+            "path": "sources/openapi.json#/paths/~1mobile-phones/get",
+            "commitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "bundleSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          },
+          {
+            "id": "validation",
+            "title": "Reject a nonpositive amount",
+            "service": "products",
+            "snapshotId": "synthetic",
+            "path": "bdd/validation.feature",
+            "commitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "bundleSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          },
+          {
+            "id": "empty",
+            "title": "Return an empty list",
+            "service": "products",
+            "snapshotId": "synthetic",
+            "path": "bdd/empty.feature",
+            "commitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "bundleSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          },
+          {
+            "id": "failure",
+            "title": "Handle read failure",
+            "service": "products",
+            "snapshotId": "synthetic",
+            "path": "bdd/failure.feature",
+            "commitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "bundleSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
+        ],
+        "jiraContext": null,
+        "missingEvidence": [],
+        "limitations": [
+          "No failure injection available"
+        ]
+      },
+      "e2eCommitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "templateVersion": "1.1.0",
+      "templateSha256": "09dac98cac9aa5382ad06ac970fede9583be4cc7229c292a3bebdb3840420de9"
+    }
+  },
+  "authoringContext": {
+    "repository": "MichalBoczula/ECommerceStore.E2E",
+    "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "templateVersion": "1.1.0",
+    "templateSha256": "09dac98cac9aa5382ad06ac970fede9583be4cc7229c292a3bebdb3840420de9",
+    "files": [
+      {
+        "path": "template.md",
+        "content": "# Functional API test authoring standard\n\nVersion: 1.1.0\nUse Given When Then and explicit assertions.\n",
+        "sha256": "09dac98cac9aa5382ad06ac970fede9583be4cc7229c292a3bebdb3840420de9"
+      },
+      {
+        "path": "templates/api-scenario.feature",
+        "content": "Feature: Example request\n",
+        "sha256": "04081d96b2bcceb5622ec73dda547f36c8835ecdaca016b554367d096a14411d"
+      },
+      {
+        "path": "features/users/customer-profiles.feature",
+        "content": "Feature: Customer profiles\n",
+        "sha256": "da111e585b1974b421a74362a39466e444e2b847210acefb26167e62681828a8"
+      },
+      {
+        "path": "steps/api.steps.js",
+        "content": "// Shared HTTP steps\n",
+        "sha256": "a15cc33a7f688e710e40b12bcb7fdf67fba3dce7f028f65be4aa36df692a3d1e"
+      },
+      {
+        "path": "support/api-checks.js",
+        "content": "// equals, sequence and length\n",
+        "sha256": "db287f7ad668c66d2dd5f8308bcb95a0b2c4b40209cb14b1e6e631d8a3ebd3fa"
+      },
+      {
+        "path": "support/api-projects.js",
+        "content": "// products-api\n",
+        "sha256": "7e5ad078a6393671310bb0cf0ca5a8a987dc3f9929f8fc857da9a72805884a94"
+      },
+      {
+        "path": "playwright.config.js",
+        "content": "// isolated test API\n",
+        "sha256": "9e4e3264361619ef3ddf993d08b26eb3313f6f72d96472bc149fd68a29e62a9c"
+      }
+    ]
+  }
+}

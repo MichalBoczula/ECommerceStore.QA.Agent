@@ -1,0 +1,87 @@
+{
+  "criteria": [
+    {
+      "criterionIndex": 0,
+      "status": "proposed",
+      "gaps": [],
+      "scenarios": [
+        {
+          "title": "Limit the catalogue",
+          "given": "Three active phones",
+          "then": "HTTP 200 returns two active phones ordered by name then ID",
+          "sourceIds": [
+            "contract"
+          ],
+          "when": "GET /mobile-phones?amount=2",
+          "scenarioId": "E2E_Products_Browse_1",
+          "fixtures": [
+            "Isolated seeded catalogue"
+          ],
+          "expectedStatus": 200,
+          "assertions": [
+            "Two items ordered by name and ID"
+          ]
+        }
+      ]
+    },
+    {
+      "criterionIndex": 1,
+      "status": "partial",
+      "gaps": [
+        "No history reader"
+      ],
+      "scenarios": [
+        {
+          "title": "Reject a nonpositive amount",
+          "given": "Catalogue history recorded",
+          "then": "HTTP 400 and no changes to catalogue or history",
+          "sourceIds": [
+            "validation"
+          ],
+          "when": "GET /mobile-phones?amount=0",
+          "scenarioId": "E2E_Products_Browse_2",
+          "fixtures": [
+            "Isolated seeded catalogue"
+          ],
+          "expectedStatus": 400,
+          "assertions": [
+            "Validation problem for amount"
+          ]
+        },
+        {
+          "title": "Reject a nonpositive amount",
+          "given": "Catalogue history recorded",
+          "then": "HTTP 400 and no changes to catalogue or history",
+          "sourceIds": [
+            "validation"
+          ],
+          "when": "GET /mobile-phones?amount=-1",
+          "scenarioId": "E2E_Products_Browse_3",
+          "fixtures": [
+            "Isolated seeded catalogue"
+          ],
+          "expectedStatus": 400,
+          "assertions": [
+            "Validation problem for amount"
+          ]
+        }
+      ]
+    },
+    {
+      "criterionIndex": 2,
+      "status": "blocked",
+      "gaps": [
+        "Need an isolated empty database"
+      ],
+      "scenarios": []
+    },
+    {
+      "criterionIndex": 3,
+      "status": "blocked",
+      "gaps": [
+        "Need isolated fault injection"
+      ],
+      "scenarios": []
+    }
+  ]
+}

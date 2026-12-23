@@ -1,0 +1,183 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: Test and package
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          version: "0.12.18"
+      - run: uv python install
+      - run: bash scripts/ci.sh
+
+  build:
+    name: Build image
+    needs: verify
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    outputs:
+      artifact_name: ${{ steps.archive.outputs.name }}
+      archive_sha256: ${{ steps.archive.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Build the QA agent image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          tags: ecommerce-store-qa-agent:ci
+          outputs: type=docker,dest=${{ runner.temp }}/qa-agent-image.tar
+
+      - name: Record the image archive checksum
+        id: archive
+        shell: bash
+        run: |
+          checksum="$(sha256sum "$RUNNER_TEMP/qa-agent-image.tar" | cut -d ' ' -f 1)"
+          [[ "$checksum" =~ ^[0-9a-f]{64}$ ]]
+          printf 'name=qa-agent-image-%s\nsha256=%s\n' "$GITHUB_RUN_ATTEMPT" "$checksum" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the built image
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ steps.archive.outputs.name }}
+          path: ${{ runner.temp }}/qa-agent-image.tar
+          compression-level: 1
+          if-no-files-found: error
+
+  scan:
+    name: Smoke test and scan
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    outputs:
+      image_id: ${{ steps.identity.outputs.image_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the built image
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+          path: ${{ runner.temp }}
+
+      - name: Verify and load the built image
+        shell: bash
+        env:
+          ARCHIVE_SHA256: ${{ needs.build.outputs.archive_sha256 }}
+        run: |
+          printf '%s  %s\n' "$ARCHIVE_SHA256" "$RUNNER_TEMP/qa-agent-image.tar" | sha256sum --check --strict
+          docker load --input "$RUNNER_TEMP/qa-agent-image.tar"
+
+      - name: Smoke-test the built image
+        run: bash scripts/smoke-image.sh ecommerce-store-qa-agent:ci
+
+      - name: Scan the QA agent image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ecommerce-store-qa-agent:ci
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+      - name: Record the scanned image identity
+        id: identity
+        shell: bash
+        run: |
+          image_id="$(docker image inspect --format '{{.Id}}' ecommerce-store-qa-agent:ci)"
+          [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]]
+          printf 'image_id=%s\n' "$image_id" >> "$GITHUB_OUTPUT"
+          printf 'Scanned image ID: `%s`\n' "$image_id" >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish to Docker Hub
+    needs: [build, scan]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - name: Download the scanned image
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+          path: ${{ runner.temp }}
+
+      - name: Verify and load the scanned image
+        shell: bash
+        env:
+          ARCHIVE_SHA256: ${{ needs.build.outputs.archive_sha256 }}
+          SCANNED_IMAGE_ID: ${{ needs.scan.outputs.image_id }}
+        run: |
+          printf '%s  %s\n' "$ARCHIVE_SHA256" "$RUNNER_TEMP/qa-agent-image.tar" | sha256sum --check --strict
+          docker load --input "$RUNNER_TEMP/qa-agent-image.tar"
+          test "$SCANNED_IMAGE_ID" = "$(docker image inspect --format '{{.Id}}' ecommerce-store-qa-agent:ci)"
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          username: ${{ secrets.DOCKER_USER }}
+          password: ${{ secrets.DOCKER_TOKEN }}
+
+      - name: Publish the scanned QA agent image
+        shell: bash
+        env:
+          DOCKER_USER: ${{ secrets.DOCKER_USER }}
+          SCANNED_IMAGE_ID: ${{ needs.scan.outputs.image_id }}
+        run: |
+          set -euo pipefail
+          image="docker.io/${DOCKER_USER}/ecommerce-store-qa-agent"
+          sha_tag="${image}:${GITHUB_SHA}"
+          docker tag ecommerce-store-qa-agent:ci "$sha_tag"
+          test "$SCANNED_IMAGE_ID" = "$(docker image inspect --format '{{.Id}}' "$sha_tag")"
+          docker push "$sha_tag" | tee "$RUNNER_TEMP/qa-agent-push-sha.log"
+          sha_digest="$(awk '/digest: sha256:/ { digest=$3 } END { print digest }' "$RUNNER_TEMP/qa-agent-push-sha.log")"
+          [[ "$sha_digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+
+          if [[ "$GITHUB_EVENT_NAME" == 'push' ]]; then
+            latest_tag="${image}:latest"
+            docker tag ecommerce-store-qa-agent:ci "$latest_tag"
+            test "$SCANNED_IMAGE_ID" = "$(docker image inspect --format '{{.Id}}' "$latest_tag")"
+            docker push "$latest_tag" | tee "$RUNNER_TEMP/qa-agent-push-latest.log"
+            latest_digest="$(awk '/digest: sha256:/ { digest=$3 } END { print digest }' "$RUNNER_TEMP/qa-agent-push-latest.log")"
+            test "$sha_digest" = "$latest_digest"
+          fi
+
+          mkdir -p artifacts
+          jq -n --arg image "${image}@${sha_digest}" --arg commit "$GITHUB_SHA" \
+            '{application: "qa-agent", imageReference: $image, commitSha: $commit}' > artifacts/image-reference.json
+          printf 'Published `%s@%s` from scanned image `%s`.\n' \
+            "$image" "$sha_digest" "$SCANNED_IMAGE_ID" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the release image reference
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: image-reference
+          path: artifacts/image-reference.json
+          if-no-files-found: error
+          overwrite: true
