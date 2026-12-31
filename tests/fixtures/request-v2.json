@@ -1,0 +1,508 @@
+{
+  "preparedInput": {
+    "inputSha256": "f40f667b406da6304212d6b59164051f0c421f1b303e3c11fb7508541be3c976",
+    "context": {
+      "ba": {
+        "baSessionId": "00000000-0000-0000-0000-000000000001",
+        "baRunId": "00000000-0000-0000-0000-000000000002",
+        "draftSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "jiraIssueKey": "TEST-1",
+      "service": "products",
+      "method": "GET",
+      "path": "/mobile-phones",
+      "draft": {
+        "schemaVersion": 1,
+        "snapshotId": "snap",
+        "evidenceExchangeId": "00000000-0000-0000-0000-000000000003",
+        "process": {
+          "title": "Browse",
+          "actors": [
+            {
+              "id": "user",
+              "name": "Customer"
+            }
+          ],
+          "steps": [
+            {
+              "sourceIds": [
+                "contract"
+              ],
+              "id": "s",
+              "actorId": "user",
+              "kind": "start",
+              "label": "Start",
+              "actionType": null
+            }
+          ],
+          "transitions": [],
+          "description": null,
+          "validationRules": null,
+          "acceptanceCriteria": [
+            {
+              "sourceIds": [
+                "result0",
+                "result-1"
+              ],
+              "title": "Reject",
+              "given": "Catalogue",
+              "when": "Invalid",
+              "then": "400"
+            }
+          ],
+          "openQuestions": []
+        },
+        "sources": [
+          {
+            "id": "contract",
+            "title": "same title",
+            "service": "products",
+            "snapshotId": "snap",
+            "path": "sources/openapi.json#/paths/~1mobile-phones/get",
+            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bundleSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          {
+            "id": "rule",
+            "title": "same title",
+            "service": "products",
+            "snapshotId": "snap",
+            "path": "sources/validation-policies.json#/0",
+            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bundleSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          {
+            "id": "result0",
+            "title": "same title",
+            "service": "products",
+            "snapshotId": "snap",
+            "path": "allure-results/result0-result.json",
+            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bundleSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          {
+            "id": "bdd0",
+            "title": "same title",
+            "service": "products",
+            "snapshotId": "snap",
+            "path": "bdd/example.feature#case-0",
+            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bundleSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          {
+            "id": "result-1",
+            "title": "same title",
+            "service": "products",
+            "snapshotId": "snap",
+            "path": "allure-results/result-1-result.json",
+            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bundleSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          {
+            "id": "bdd-1",
+            "title": "same title",
+            "service": "products",
+            "snapshotId": "snap",
+            "path": "bdd/example.feature#case--1",
+            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bundleSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        ],
+        "jiraContext": null,
+        "missingEvidence": [],
+        "limitations": []
+      },
+      "e2eCommitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "templateVersion": "1.1.0",
+      "templateSha256": "c7ec8347263266a6477be4acd1540d8b1f33a59461ced2ace318d879cc89d9ad",
+      "planningVersion": 2,
+      "technicalEvidence": {
+        "schemaVersion": 1,
+        "profile": "products.browse.v1",
+        "exchangeId": "00000000-0000-0000-0000-000000000003",
+        "snapshotId": "snap",
+        "contractSourceId": "contract",
+        "parameters": [
+          {
+            "name": "amount",
+            "in": "query",
+            "required": true,
+            "type": "integer",
+            "format": "int32"
+          }
+        ],
+        "responses": [
+          {
+            "status": 200,
+            "mediaType": "application/json",
+            "fields": [
+              {
+                "pointer": "",
+                "type": "array",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/*",
+                "type": "object",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/*/id",
+                "type": "string",
+                "format": "uuid",
+                "required": true
+              },
+              {
+                "pointer": "/*/mainPhoto",
+                "type": "string",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/*/name",
+                "type": "string",
+                "format": null,
+                "required": true
+              }
+            ]
+          },
+          {
+            "status": 400,
+            "mediaType": "application/problem+json",
+            "fields": [
+              {
+                "pointer": "",
+                "type": "object",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/code",
+                "type": "string",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/detail",
+                "type": "string",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/errors",
+                "type": "array",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/errors/*",
+                "type": "object",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/errors/*/entity",
+                "type": "string",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/errors/*/message",
+                "type": "string",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/errors/*/name",
+                "type": "string",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/missingProperties",
+                "type": "array",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/missingProperties/*",
+                "type": "string",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/status",
+                "type": "integer",
+                "format": "int32",
+                "required": true
+              },
+              {
+                "pointer": "/title",
+                "type": "string",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/traceId",
+                "type": "string",
+                "format": null,
+                "required": true
+              }
+            ]
+          },
+          {
+            "status": 500,
+            "mediaType": "application/problem+json",
+            "fields": [
+              {
+                "pointer": "",
+                "type": "object",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/code",
+                "type": "string",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/detail",
+                "type": "string",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/errors",
+                "type": "array",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/errors/*",
+                "type": "object",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/errors/*/entity",
+                "type": "string",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/errors/*/message",
+                "type": "string",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/errors/*/name",
+                "type": "string",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/missingProperties",
+                "type": "array",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/missingProperties/*",
+                "type": "string",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/status",
+                "type": "integer",
+                "format": "int32",
+                "required": true
+              },
+              {
+                "pointer": "/title",
+                "type": "string",
+                "format": null,
+                "required": true
+              },
+              {
+                "pointer": "/traceId",
+                "type": "string",
+                "format": null,
+                "required": true
+              }
+            ]
+          }
+        ],
+        "rules": [
+          {
+            "field": "Amount",
+            "description": "Positive",
+            "sourceIds": [
+              "rule"
+            ]
+          }
+        ],
+        "cases": [
+          {
+            "criterionIndex": 0,
+            "kind": "allure",
+            "amount": -1,
+            "status": 400,
+            "executionStatus": "passed",
+            "sourceIds": [
+              "result-1"
+            ],
+            "facts": []
+          },
+          {
+            "criterionIndex": 0,
+            "kind": "bdd",
+            "amount": -1,
+            "status": 400,
+            "executionStatus": null,
+            "sourceIds": [
+              "bdd-1"
+            ],
+            "facts": [
+              {
+                "key": "Code",
+                "value": "validation_failed"
+              },
+              {
+                "key": "ContentType",
+                "value": "application/problem+json"
+              },
+              {
+                "key": "ErrorCount",
+                "value": "1"
+              },
+              {
+                "key": "ErrorEntity",
+                "value": "Amount"
+              },
+              {
+                "key": "ErrorMessage",
+                "value": "Positive amount"
+              },
+              {
+                "key": "ErrorName",
+                "value": "Positive"
+              },
+              {
+                "key": "MissingPropertiesCount",
+                "value": "0"
+              },
+              {
+                "key": "StatusCode",
+                "value": "400"
+              }
+            ]
+          },
+          {
+            "criterionIndex": 0,
+            "kind": "allure",
+            "amount": 0,
+            "status": 400,
+            "executionStatus": "passed",
+            "sourceIds": [
+              "result0"
+            ],
+            "facts": []
+          },
+          {
+            "criterionIndex": 0,
+            "kind": "bdd",
+            "amount": 0,
+            "status": 400,
+            "executionStatus": null,
+            "sourceIds": [
+              "bdd0"
+            ],
+            "facts": [
+              {
+                "key": "Code",
+                "value": "validation_failed"
+              },
+              {
+                "key": "ContentType",
+                "value": "application/problem+json"
+              },
+              {
+                "key": "ErrorCount",
+                "value": "1"
+              },
+              {
+                "key": "ErrorEntity",
+                "value": "Amount"
+              },
+              {
+                "key": "ErrorMessage",
+                "value": "Positive amount"
+              },
+              {
+                "key": "ErrorName",
+                "value": "Positive"
+              },
+              {
+                "key": "MissingPropertiesCount",
+                "value": "0"
+              },
+              {
+                "key": "StatusCode",
+                "value": "400"
+              }
+            ]
+          }
+        ],
+        "gaps": []
+      }
+    }
+  },
+  "authoringContext": {
+    "repository": "MichalBoczula/ECommerceStore.E2E",
+    "commitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "templateVersion": "1.1.0",
+    "templateSha256": "c7ec8347263266a6477be4acd1540d8b1f33a59461ced2ace318d879cc89d9ad",
+    "files": [
+      {
+        "path": "template.md",
+        "content": "Version: 1.1.0",
+        "sha256": "c7ec8347263266a6477be4acd1540d8b1f33a59461ced2ace318d879cc89d9ad"
+      },
+      {
+        "path": "templates/api-scenario.feature",
+        "content": "Version: 1.1.0",
+        "sha256": "c7ec8347263266a6477be4acd1540d8b1f33a59461ced2ace318d879cc89d9ad"
+      },
+      {
+        "path": "features/users/customer-profiles.feature",
+        "content": "Version: 1.1.0",
+        "sha256": "c7ec8347263266a6477be4acd1540d8b1f33a59461ced2ace318d879cc89d9ad"
+      },
+      {
+        "path": "steps/api.steps.js",
+        "content": "Version: 1.1.0",
+        "sha256": "c7ec8347263266a6477be4acd1540d8b1f33a59461ced2ace318d879cc89d9ad"
+      },
+      {
+        "path": "support/api-checks.js",
+        "content": "Version: 1.1.0",
+        "sha256": "c7ec8347263266a6477be4acd1540d8b1f33a59461ced2ace318d879cc89d9ad"
+      },
+      {
+        "path": "support/api-projects.js",
+        "content": "Version: 1.1.0",
+        "sha256": "c7ec8347263266a6477be4acd1540d8b1f33a59461ced2ace318d879cc89d9ad"
+      },
+      {
+        "path": "playwright.config.js",
+        "content": "Version: 1.1.0",
+        "sha256": "c7ec8347263266a6477be4acd1540d8b1f33a59461ced2ace318d879cc89d9ad"
+      }
+    ]
+  }
+}

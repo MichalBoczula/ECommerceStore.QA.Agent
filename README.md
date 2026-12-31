@@ -4,22 +4,27 @@ Microsoft Foundry Hosted Agent for single-service functional test planning. The 
 
 ## Contract
 
-The [QA API](https://github.com/MichalBoczula/ECommerceStore.QA/tree/7d110abf31f2cc8a2c8d72a457a5c0ee18899497) owns BA handoff validation, session storage and the pinned E2E source files. Use the same author session for both calls.
+The [QA API](https://github.com/MichalBoczula/ECommerceStore.QA/tree/a9b34e720d9580546daa26e2b544a86ff71eb19b) owns BA handoff validation, session storage and the pinned E2E source files. Use the same author session for both calls.
 
 | Input property | Entire JSON response from QA |
 | --- | --- |
 | `preparedInput` | `PUT /api/v1/sessions/{sessionId}/test-plans/{planId}/input` |
 | `authoringContext` | `PUT /api/v1/sessions/{sessionId}/e2e-context` |
 
-Serialize that envelope as the user input string for `POST /responses` with `store: false`. Use a UUID in `x-client-run-id` for correlation. Send only QA-approved input from an authorized caller. Hash checks detect mismatches but do not authenticate the document issuer.
+Serialize that envelope as the user input string for `POST /responses` with `store: false` and `stream: false`. Use a UUID in `x-client-run-id` for correlation. Send only QA-approved input from an authorized caller. Hash checks detect mismatches but do not authenticate the document issuer.
 
-The runtime verifies the canonical planning input hash, the E2E revision and template pins, all seven file hashes and source references. It reads [planner instructions](src/ecommerce_store_qa_agent/planner.md) from the installed package. The model returns one proposed, partial or blocked entry per criterion. The runtime verifies coverage, unique scenario IDs and criterion-specific citations and adds the verified input digest.
+The runtime verifies the canonical planning input hash, the E2E revision and template pins, all seven file hashes and source references. It selects the packaged instructions and strict provider schema for each request using `preparedInput.context.planningVersion`.
 
-On a completed response, parse the output text as a JSON object and submit it unchanged to QA's `POST /api/v1/sessions/{sessionId}/test-plans/{planId}/validate`. Review the actual business assertions and any gaps before authoring features. The QA client integration and Terraform promotion are separate changes.
+- **Absent** selects [v1](src/ecommerce_store_qa_agent/planner.md). Submit the completed output JSON unchanged to QA's `POST /api/v1/sessions/{sessionId}/test-plans/{planId}/validate` for review.
+- **Integer 2** selects [v2](src/ecommerce_store_qa_agent/planner-v2.md) for Products `GET /mobile-phones`. Request this version when preparing the input in QA. The agent checks `technicalEvidence` against the draft, exchange, snapshot, contract and criterion sources before inference. Other explicit versions and duplicate JSON keys fail with `invalid_input`.
+
+The model returns one proposed, partial or blocked entry per criterion. The runtime verifies coverage, unique scenario IDs and criterion-specific citations and adds the verified input digest. In v2 the runtime also adds `planningVersion` and derives display assertions from ordered checks with canonical JSON values. Historical Allure evidence cannot establish fixture readiness.
+
+V2 is for offline contract testing at this stage. [QA API #8](https://github.com/MichalBoczula/ECommerceStore.QA/pull/8) prepares the input. Full semantic check validation and QA acceptance of v2 output are pending. Keep production callers on v1.
 
 ## Local verification
 
-Use Python 3.14.7 and uv 0.12.18. Run `bash scripts/ci.sh` for the locked install, lint, formatting, offline Responses tests and wheel build. Tests use synthetic [input](tests/fixtures/request.json) and a [model stub](tests/fixtures/model-plan.json). No real model credentials are needed for tests.
+Use Python 3.14.7 and uv 0.12.18. Run `bash scripts/ci.sh` for the locked install, lint, formatting, offline Responses tests and wheel build. Tests use synthetic [input](tests/fixtures/request.json) and a [model stub](tests/fixtures/model-plan.json). The [synthetic v2 envelope](tests/fixtures/request-v2.json) combines the two QA API responses for amount -1 and 0 with a [stubbed candidate](tests/fixtures/model-plan-v2.json). No real model credentials are needed for tests.
 
 For a real model call, authenticate with Azure locally and set `FOUNDRY_PROJECT_ENDPOINT` to the project URL ending in `/api/projects/<project>`. Foundry provides this endpoint when hosted. The deployment defaults to `gpt-6-luna` and must support Responses structured outputs. Override it with `MODEL_DEPLOYMENT_NAME`. Set `QA_MAX_OUTPUT_TOKENS` to override the default 6000. Start with `uv run --locked python -m ecommerce_store_qa_agent.main`.
 
