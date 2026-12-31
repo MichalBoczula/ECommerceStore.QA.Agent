@@ -27,7 +27,7 @@ case can be designed. Keep supported portions. Use stable unique scenarioId
 values, a meaningful title, synthetic given conditions, the exact GET
 /mobile-phones?amount=N action in when, and observable then expectations.
 Use an integer amount and expectedStatus. Always use readiness requires_fixture
-and list isolated fixtures. Never clear a shared database or disrupt a dependency.
+and list isolated fixtures. Write when as the exact action alone. Never clear a shared database or disrupt a dependency.
 
 Use unique sourceIds only from the current BA criterion. Include only the
 matching historical variant for a parameterized case. In technicalSourceIds
@@ -54,7 +54,7 @@ Apply the following designs only to matching evidence and BA criteria:
   exact body length for this seed, and sequence on /name, /id, /mainPhoto.
   Use UUID strings with a shared prefix and distinct suffixes, never numeric IDs.
   Require a seed guaranteeing IDs and the expected database ordering or record
-  a gap. Do not assume arbitrary textual UUID ordering.
+  a gap. Choose ASCII names in ascending order and increasing UUID suffixes for ties. Do not assume arbitrary textual UUID ordering.
 - Empty catalogue: use an isolated empty fixture and a positive amount. Check
   200, application/json and body equals [].
 - Rejection: separate 0 and -1 using each variant's own BDD facts. Check 400,
@@ -64,5 +64,5 @@ Apply the following designs only to matching evidence and BA criteria:
   when catalogue and history cannot be independently observed. A subsequent
   list GET cannot prove unchanged storage or history.
 - Repository failure: blocked without an isolated failing repository and a
-  history observer. Include supported 500, problem media and internal_error
+  history observer. Include the literal supported 500, problem media and internal_error
   evidence in gaps when present. Do not invent a fault injection step.

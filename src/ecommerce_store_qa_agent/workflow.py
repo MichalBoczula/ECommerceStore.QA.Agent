@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from .contracts import FunctionalPlan, ModelPlan, PlanRequestEnvelope
 from .contracts_v2 import FunctionalPlanV2, ModelPlanV2, PlanRequestEnvelopeV2, parse_request
+from .semantics import Mismatch
 
 tracer = get_tracer(__name__)
 MODEL_TIMEOUT_SECONDS = 105.0
@@ -19,8 +20,11 @@ type IncompleteReason = Literal["max_output_tokens", "content_filter"]
 
 
 class PlanError(Exception):
-    def __init__(self, code: str, *, incomplete_reason: IncompleteReason | None = None) -> None:
+    def __init__(
+        self, code: str, *, mismatch: Mismatch | None = None, incomplete_reason: IncompleteReason | None = None
+    ) -> None:
         self.code = code
+        self.mismatch = mismatch
         self.incomplete_reason = incomplete_reason
         super().__init__(code)
 
@@ -182,10 +186,16 @@ class PlanWorkflow:
                 raise PlanError("invalid_schema") from None
             try:
                 plan.validate_against(prepared.context)
+            except Mismatch as exc:
+                _mark_failed(span, "plan_mismatch")
+                span.set_attribute("qa.rule", exc.rule)
+                span.set_attribute("qa.criterion_index", exc.index)
+                raise PlanError("plan_mismatch", mismatch=exc) from None
             except ValueError:
                 _mark_failed(span, "plan_mismatch")
                 raise PlanError("plan_mismatch") from None
             span.set_attribute("qa.criterion_count", len(plan.criteria))
             span.set_attribute("qa.scenario_count", sum(len(c.scenarios) for c in plan.criteria))
             span.set_status(StatusCode.OK)
+            span.set_attribute("qa.scenario_count", sum(len(c.scenarios) for c in plan.criteria))
             return plan

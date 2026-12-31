@@ -20,7 +20,11 @@ The runtime verifies the canonical planning input hash, the E2E revision and tem
 
 The model returns one proposed, partial or blocked entry per criterion. The runtime verifies coverage, unique scenario IDs and criterion-specific citations and adds the verified input digest. In v2 the runtime also adds `planningVersion` and derives display assertions from ordered checks with canonical JSON values. Historical Allure evidence cannot establish fixture readiness.
 
-V2 is for offline contract testing at this stage. [QA API #8](https://github.com/MichalBoczula/ECommerceStore.QA/pull/8) prepares the input. Full semantic check validation and QA acceptance of v2 output are pending. Keep production callers on v1.
+### V2 semantic validation
+
+The Products browse profile checks actual values against response types, ordered fixture rows, variant-specific BA and BDD citations and problem tables. Positive examples may use another positive limit. Rejections must preserve the exact amount. With the current projection, HTTP 200 cases have no row facts. The linked BA outcome distinguishes an empty list from an ordered page. Ambiguous outcomes require a blocked criterion with a gap.
+
+A semantic failure discards the entire response without retry. Responses metadata exposes `qa_error_code=plan_mismatch` and, for profile rules, `qa_rule` and zero-based `qa_criterion_index`. No model values appear in those diagnostics. The QA API validates independently. Review fixture isolation, database ordering and the meaning of narrative gaps before approval. Keep v2 disabled until the compatible release is smoke-tested.
 
 ## Local verification
 
