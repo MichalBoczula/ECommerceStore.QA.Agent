@@ -31,7 +31,7 @@ def _invalid_constant(_: str) -> None:
     raise ValueError("Non-finite JSON value")
 
 
-def _parse(text: str) -> object:
+def parse_unique_json(text: str) -> object:
     return loads(text, object_pairs_hook=_unique, parse_constant=_invalid_constant)
 
 
@@ -228,7 +228,7 @@ class PlanRequestEnvelopeV2(PlanRequestEnvelope):
 
 def parse_request(payload: str) -> PlanRequestEnvelope:
     # Preserve strict JSON parsing of UUIDs and tuples while rejecting duplicate keys at every depth.
-    raw = _parse(payload)
+    raw = parse_unique_json(payload)
     if not isinstance(raw, dict) or not isinstance(raw.get("preparedInput"), dict):
         raise ValueError("Missing prepared input")
     context = raw["preparedInput"].get("context")
@@ -251,7 +251,7 @@ class Check(E2EModel):
     def normalize(cls, value: str) -> str:
         if len(value.encode()) > 4096:
             raise ValueError("Expected JSON too large")
-        canonical = _canonical(_parse(value))
+        canonical = _canonical(parse_unique_json(value))
         if len(canonical.encode()) > 4096:
             raise ValueError("Canonical expected JSON too large")
         return canonical
@@ -278,7 +278,7 @@ class ModelPlanV2(E2EModel):
 
     @classmethod
     def parse_candidate(cls, text: str) -> Self:
-        return cls.model_validate(_parse(text))
+        return cls.model_validate(parse_unique_json(text))
 
 
 class FunctionalPlanV2(PlanFields[CriterionPlanV2]):
@@ -288,24 +288,6 @@ class FunctionalPlanV2(PlanFields[CriterionPlanV2]):
         super().validate_against(context)
         if not isinstance(context, PlanningInputV2):
             raise ValueError("Missing technical evidence")
-        ev = context.technical_evidence
-        for item in self.criteria:
-            for scenario in item.scenarios:
-                allowed = {ev.contract_source_id}
-                for case in ev.cases:
-                    if case.criterion_index != item.criterion_index or case.status != scenario.expected_status:
-                        continue
-                    if case.status == 200 or case.amount == scenario.amount:
-                        allowed.update(case.source_ids)
-                if scenario.expected_status == 400:
-                    for rule in ev.rules:
-                        allowed.update(rule.source_ids)
-                refs = set(scenario.technical_source_ids)
-                if (
-                    len(refs) != len(scenario.technical_source_ids)
-                    or ev.contract_source_id not in refs
-                    or not refs <= allowed
-                    or scenario.readiness != "requires_fixture"
-                    or not scenario.fixtures
-                ):
-                    raise ValueError("Invalid technical references or fixture readiness")
+        from .semantics import validate_semantics
+
+        validate_semantics(self, context)

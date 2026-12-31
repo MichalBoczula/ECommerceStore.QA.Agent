@@ -77,7 +77,14 @@ async def _failed_response(
     else:
         yield stream.emit_failed(
             message="The agent could not generate a validated QA plan.",
-            metadata={"qa_error_code": error.code},
+            metadata={
+                "qa_error_code": error.code,
+                **(
+                    {"qa_rule": error.mismatch.rule, "qa_criterion_index": str(error.mismatch.index)}
+                    if error.mismatch
+                    else {}
+                ),
+            },
         )
 
 

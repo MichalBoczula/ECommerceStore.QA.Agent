@@ -149,3 +149,19 @@ def test_invalid_v2_result_never_returns_a_partial_document(field, value):
     upstream.assert_called_once()
     assert result["metadata"]["qa_error_code"] in {"plan_mismatch", "invalid_schema"}
     assert not result["output"]
+
+
+def test_semantic_failure_exposes_only_rule_and_index():
+    candidate = loads(CANDIDATE)
+    candidate["criteria"][0]["scenarios"][0]["checks"][3]["expectedJson"] = '"PRIVATE_MODEL_TEXT"'
+    upstream = Mock(return_value=model_response(candidate))
+    with agent(upstream) as server:
+        result = post_plan(server, REQUEST)
+    upstream.assert_called_once()
+    assert result.json()["metadata"] == {
+        "qa_error_code": "plan_mismatch",
+        "qa_rule": "problem_value",
+        "qa_criterion_index": "0",
+    }
+    assert "PRIVATE_MODEL_TEXT" not in result.text
+    assert not result.json()["output"]
