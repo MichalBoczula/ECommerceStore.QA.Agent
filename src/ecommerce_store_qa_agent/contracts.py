@@ -1,4 +1,4 @@
-"""Wire types aligned with ECommerceStore.QA at 7d110abf31f2cc8a2c8d72a457a5c0ee18899497."""
+"""Wire types aligned with ECommerceStore.QA at a9b34e720d9580546daa26e2b544a86ff71eb19b."""
 
 from hashlib import sha256
 from json import dumps
@@ -154,7 +154,7 @@ class PlanningInput(E2EModel):
         return self
 
 
-class Scenario(E2EModel):
+class ScenarioFields(E2EModel):
     scenario_id: Text = Field(pattern=r"^[A-Za-z0-9_.-]+$")
     title: Text
     source_ids: list[Text] = Field(min_length=1)
@@ -163,13 +163,16 @@ class Scenario(E2EModel):
     then: Text
     fixtures: list[Text]
     expected_status: int = Field(strict=True, ge=100, le=599)
+
+
+class Scenario(ScenarioFields):
     assertions: list[Text] = Field(min_length=1)
 
 
-class CriterionPlan(E2EModel):
+class CriterionFields[S: ScenarioFields](E2EModel):
     criterion_index: int = Field(strict=True, ge=0)
     status: Literal["proposed", "partial", "blocked"]
-    scenarios: list[Scenario]
+    scenarios: list[S]
     gaps: list[Text]
 
     @model_validator(mode="after")
@@ -179,9 +182,13 @@ class CriterionPlan(E2EModel):
         return self
 
 
-class FunctionalPlan(E2EModel):
+class CriterionPlan(CriterionFields[Scenario]):
+    pass
+
+
+class PlanFields[C: CriterionFields](E2EModel):
     input_sha256: Digest
-    criteria: list[CriterionPlan] = Field(min_length=1)
+    criteria: list[C] = Field(min_length=1)
 
     def validate_against(self, context: PlanningInput) -> None:
         criteria = context.draft.process.acceptance_criteria
@@ -194,6 +201,10 @@ class FunctionalPlan(E2EModel):
                 if scenario.scenario_id in seen or not set(scenario.source_ids) <= allowed:
                     raise ValueError("Duplicate scenario or unrelated evidence")
                 seen.add(scenario.scenario_id)
+
+
+class FunctionalPlan(PlanFields[CriterionPlan]):
+    pass
 
 
 CONTEXT_PATHS = (

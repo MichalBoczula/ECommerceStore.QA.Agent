@@ -11,6 +11,7 @@ from opentelemetry.trace import Span, StatusCode, get_tracer
 from pydantic import ValidationError
 
 from .contracts import FunctionalPlan, ModelPlan, PlanRequestEnvelope
+from .contracts_v2 import FunctionalPlanV2, ModelPlanV2, PlanRequestEnvelopeV2, parse_request
 
 tracer = get_tracer(__name__)
 MODEL_TIMEOUT_SECONDS = 105.0
@@ -26,7 +27,7 @@ class PlanError(Exception):
 
 @dataclass(frozen=True, slots=True)
 class PlanResult:
-    plan: FunctionalPlan
+    plan: FunctionalPlan | FunctionalPlanV2
     model: str
 
 
@@ -37,7 +38,7 @@ def _mark_failed(span: Span, code: str) -> None:
 
 def _provider_schema(node: dict[str, Any]) -> None:
     # Keep provider constraints portable across Foundry models. Pydantic enforces bounds locally.
-    for key in ("pattern", "minLength", "minimum", "maximum", "minItems"):
+    for key in ("pattern", "minLength", "minimum", "maximum", "minItems", "maxItems"):
         node.pop(key, None)
     for child in node.values():
         if isinstance(child, dict):
@@ -49,10 +50,12 @@ class PlanWorkflow:
         self._client = client
         self.model = model
         self._max_output_tokens = max_output_tokens
-        prompt = files("ecommerce_store_qa_agent").joinpath("planner.md").read_text(encoding="utf-8").strip()
-        self._instructions = prompt
-        self._schema = ModelPlan.model_json_schema(by_alias=True)
-        _provider_schema(self._schema)
+        package = files("ecommerce_store_qa_agent")
+        self._planners = {}
+        for version, filename, model_type in ((1, "planner.md", ModelPlan), (2, "planner-v2.md", ModelPlanV2)):
+            schema = model_type.model_json_schema(by_alias=True, mode="validation")
+            _provider_schema(schema)
+            self._planners[version] = (package.joinpath(filename).read_text(encoding="utf-8").strip(), schema)
 
     async def generate(self, payload: str, run_id: str | None) -> PlanResult:
         with tracer.start_as_current_span(
@@ -69,8 +72,8 @@ class PlanWorkflow:
             span.set_attribute("gen_ai.request.model", self.model)
 
             try:
-                request = PlanRequestEnvelope.model_validate_json(payload)
-            except ValidationError:
+                request = parse_request(payload)
+            except ValueError, RecursionError:
                 _mark_failed(span, "invalid_input")
                 raise PlanError("invalid_input") from None
             try:
@@ -89,18 +92,21 @@ class PlanWorkflow:
             "qa.model_call", record_exception=False, set_status_on_exception=False
         ) as span:
             span.set_attribute("gen_ai.request.model", self.model)
+            version = 2 if isinstance(request, PlanRequestEnvelopeV2) else 1
+            instructions, schema = self._planners[version]
+            span.set_attribute("qa.planning_version", version)
             span.set_attribute("qa.model_timeout_seconds", MODEL_TIMEOUT_SECONDS)
             try:
                 async with timeout(MODEL_TIMEOUT_SECONDS):
                     response = await self._client.responses.create(
                         model=self.model,
-                        instructions=self._instructions,
+                        instructions=instructions,
                         text={
                             "format": {
                                 "type": "json_schema",
-                                "name": "functional_test_plan",
+                                "name": "functional_test_plan_v2" if version == 2 else "functional_test_plan",
                                 "strict": True,
-                                "schema": self._schema,
+                                "schema": schema,
                             }
                         },
                         input=[{"type": "message", "role": "user", "content": request.model_dump_json(by_alias=True)}],
@@ -150,12 +156,20 @@ class PlanWorkflow:
             return response
 
     @staticmethod
-    def _validate_plan(text: str, request: PlanRequestEnvelope) -> FunctionalPlan:
+    def _validate_plan(text: str, request: PlanRequestEnvelope) -> FunctionalPlan | FunctionalPlanV2:
         with tracer.start_as_current_span(
             "qa.validate_plan", record_exception=False, set_status_on_exception=False
         ) as span:
             try:
-                candidate = ModelPlan.model_validate_json(text)
+                prepared = request.prepared_input
+                if isinstance(request, PlanRequestEnvelopeV2):
+                    candidate_v2 = ModelPlanV2.parse_candidate(text)
+                    plan = FunctionalPlanV2(
+                        planningVersion=2, inputSha256=prepared.input_sha256, criteria=candidate_v2.criteria
+                    )
+                else:
+                    candidate = ModelPlan.model_validate_json(text)
+                    plan = FunctionalPlan(inputSha256=prepared.input_sha256, criteria=candidate.criteria)
             except ValidationError as exc:
                 span.set_attribute("qa.validation_count", exc.error_count())
                 span.set_attribute(
@@ -163,8 +177,9 @@ class PlanWorkflow:
                 )
                 _mark_failed(span, "invalid_schema")
                 raise PlanError("invalid_schema") from None
-            prepared = request.prepared_input
-            plan = FunctionalPlan(inputSha256=prepared.input_sha256, criteria=candidate.criteria)
+            except ValueError, RecursionError:
+                _mark_failed(span, "invalid_schema")
+                raise PlanError("invalid_schema") from None
             try:
                 plan.validate_against(prepared.context)
             except ValueError:
