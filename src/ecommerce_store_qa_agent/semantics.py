@@ -1,18 +1,32 @@
 """Deterministic products.browse.v1 checks. No external lookups or model retries."""
 
 import re
-from typing import TYPE_CHECKING
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from .contracts_v2 import parse_unique_json
+from .contracts_v2 import (
+    Case,
+    CriterionPlanV2,
+    FunctionalPlanV2,
+    ModelPlanV2,
+    ModelScenarioV2,
+    PlanningInputV2,
+    PreparedInputV2,
+    Reply,
+    ScenarioV2,
+    TechnicalEvidence,
+    parse_unique_json,
+)
 
-if TYPE_CHECKING:
-    from .contracts_v2 import Case, CriterionPlanV2, FunctionalPlanV2, PlanningInputV2, Reply, ScenarioV2
+type BindingReason = Literal[
+    "no_match", "ambiguous_match", "missing_history", "duplicate_source", "wrong_history", "wrong_technical_sources"
+]
 
 
 class Mismatch(ValueError):
-    def __init__(self, rule: str, index: int):
+    def __init__(self, rule: str, index: int, reason: BindingReason | None = None):
+        self.reason = reason
         self.rule = rule
         self.index = index
         super().__init__(rule)
@@ -158,6 +172,48 @@ def _kind(context: PlanningInputV2, index: int, cases: list[Case]) -> str:
     return "ambiguous"
 
 
+def _match_case(s: ModelScenarioV2, index: int, kind: str, bdd: list[Case]) -> Case:
+    matches = [
+        c for c in bdd if c.status == s.expected_status and (c.amount == s.amount if kind == "reject" else s.amount > 0)
+    ]
+    if len(matches) != 1:
+        raise Mismatch("case_variant", index, "ambiguous_match" if matches else "no_match")
+    return matches[0]
+
+
+def _technical_ids(ev: TechnicalEvidence, case: Case) -> list[str]:
+    # Preserve contract / BDD / rule order even if projected rules are reordered.
+    ids = [ev.contract_source_id, *case.source_ids]
+    if case.status == 400:
+        ids.extend(sorted({ref for rule in ev.rules for ref in rule.source_ids}))
+    return ids
+
+
+def bind_evidence(candidate: ModelPlanV2, prepared: PreparedInputV2) -> FunctionalPlanV2:
+    """Enrich only the model's scenarios. BA citations and checks remain untouched."""
+    context = prepared.context
+    ev = context.technical_evidence
+    criteria = []
+    for item in candidate.criteria:
+        index = item.criterion_index
+        if index >= len(context.draft.process.acceptance_criteria):
+            raise ValueError("Unknown BA criterion")
+        bdd = [c for c in ev.cases if c.criterion_index == index and c.kind == "bdd"]
+        kind = _kind(context, index, bdd)
+        if item.scenarios and kind == "failure":
+            raise Mismatch("blocked_required", index)
+        if item.scenarios and kind == "ambiguous":
+            raise Mismatch("blocked_required", index, "ambiguous_match" if bdd else "no_match")
+        scenarios = []
+        for scenario in item.scenarios:
+            case = _match_case(scenario, index, kind, bdd)
+            scenarios.append(
+                ScenarioV2(**scenario.model_dump(by_alias=True), technicalSourceIds=_technical_ids(ev, case))
+            )
+        criteria.append(CriterionPlanV2(criterionIndex=index, status=item.status, scenarios=scenarios, gaps=item.gaps))
+    return FunctionalPlanV2(planningVersion=2, inputSha256=prepared.input_sha256, criteria=criteria)
+
+
 def _criterion(item: CriterionPlanV2, context: PlanningInputV2) -> None:
     index = item.criterion_index
     ev = context.technical_evidence
@@ -185,14 +241,7 @@ def _criterion(item: CriterionPlanV2, context: PlanningInputV2) -> None:
             raise Mismatch("fixture_required", index)
         if s.when != f"GET /mobile-phones?amount={s.amount}":
             raise Mismatch("request_amount", index)
-        matches = [
-            c
-            for c in bdd
-            if c.status == s.expected_status and (c.amount == s.amount if kind == "reject" else s.amount > 0)
-        ]
-        if len(matches) != 1:
-            raise Mismatch("case_variant", index)
-        case = matches[0]
+        case = _match_case(s, index, kind, bdd)
         historical = {
             ref
             for c in cases
@@ -200,13 +249,15 @@ def _criterion(item: CriterionPlanV2, context: PlanningInputV2) -> None:
             for ref in c.source_ids
         }
         refs = set(s.source_ids)
-        if not historical or len(refs) != len(s.source_ids) or refs & variants != historical:
-            raise Mismatch("historical_variant", index)
-        expected = {ev.contract_source_id, *case.source_ids}
-        if kind == "reject":
-            expected.update(ref for rule in ev.rules for ref in rule.source_ids)
-        if len(s.technical_source_ids) != len(expected) or set(s.technical_source_ids) != expected:
-            raise Mismatch("technical_variant", index)
+        if not historical:
+            raise Mismatch("historical_variant", index, "missing_history")
+        if len(refs) != len(s.source_ids):
+            raise Mismatch("historical_variant", index, "duplicate_source")
+        if refs & variants != historical:
+            raise Mismatch("historical_variant", index, "wrong_history")
+        expected = _technical_ids(ev, case)
+        if len(s.technical_source_ids) != len(expected) or set(s.technical_source_ids) != set(expected):
+            raise Mismatch("technical_variant", index, "wrong_technical_sources")
         reply = next((r for r in ev.responses if r.status == case.status), None)
         if not reply:
             raise Mismatch("missing_response", index)

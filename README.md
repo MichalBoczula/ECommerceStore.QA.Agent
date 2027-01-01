@@ -20,6 +20,23 @@ The runtime verifies the canonical planning input hash, the E2E revision and tem
 
 The model returns one proposed, partial or blocked entry per criterion. The runtime verifies coverage, unique scenario IDs and criterion-specific citations and adds the verified input digest. In v2 the runtime also adds `planningVersion` and derives display assertions from ordered checks with canonical JSON values. Historical Allure evidence cannot establish fixture readiness.
 
+### Deterministic technical evidence binding
+
+The v2 provider schema excludes `technicalSourceIds`. Supplying this field fails schema validation.
+The agent preserves the model's BA `sourceIds` and resolves the technical references from the pinned
+input before validating the full plan. The QA API still receives `technicalSourceIds` and checks them independently.
+
+| KAN-70 case | Required evidence for a scenario |
+| --- | --- |
+| Ordered page or empty catalogue | Contract followed by the single BDD case for that criterion and HTTP 200. A different positive limit is allowed. |
+| Nonpositive amount | Contract, the HTTP 400 BDD case for the exact amount, then sorted unique Amount policy IDs. |
+| Repository failure | Blocked with the supported 500 problem details in gaps. No scenario or technical references. |
+
+The historical Allure citation must match the recorded BDD amount, even when the new positive limit differs.
+Unresolved or ambiguous matches never select a case by position. The agent reports safe categories such as
+`no_match`, `ambiguous_match` or `wrong_history` in `qa_binding_reason` in its failure metadata and console.
+The [four-criterion regression](tests/test_binding.py) exercises the Responses endpoint with synthetic evidence.
+
 ### V2 semantic validation
 
 The Products browse profile checks actual values against response types, ordered fixture rows, variant-specific BA and BDD citations and problem tables. Positive examples may use another positive limit. Rejections must preserve the exact amount. With the current projection, HTTP 200 cases have no row facts. The linked BA outcome distinguishes an empty list from an ordered page. Ambiguous outcomes require a blocked criterion with a gap.

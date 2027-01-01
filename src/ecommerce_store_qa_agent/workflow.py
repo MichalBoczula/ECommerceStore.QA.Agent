@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from .contracts import FunctionalPlan, ModelPlan, PlanRequestEnvelope
 from .contracts_v2 import FunctionalPlanV2, ModelPlanV2, PlanRequestEnvelopeV2, parse_request
-from .semantics import Mismatch
+from .semantics import Mismatch, bind_evidence
 
 tracer = get_tracer(__name__)
 MODEL_TIMEOUT_SECONDS = 105.0
@@ -173,29 +173,22 @@ class PlanWorkflow:
             "qa.validate_plan", record_exception=False, set_status_on_exception=False
         ) as span:
             try:
-                prepared = request.prepared_input
-                if isinstance(request, PlanRequestEnvelopeV2):
-                    candidate_v2 = ModelPlanV2.parse_candidate(text)
-                    plan = FunctionalPlanV2(
-                        planningVersion=2, inputSha256=prepared.input_sha256, criteria=candidate_v2.criteria
-                    )
-                else:
-                    candidate = ModelPlan.model_validate_json(text)
-                    plan = FunctionalPlan(inputSha256=prepared.input_sha256, criteria=candidate.criteria)
+                plan = PlanWorkflow._build_plan(text, request)
+                plan.validate_against(request.prepared_input.context)
+            except PlanError as exc:
+                _mark_failed(span, exc.code)
+                raise
             except ValidationError as exc:
                 span.set_attribute("qa.validation_count", exc.error_count())
                 kind = exc.errors(include_input=False, include_context=False)[0]["type"]
                 span.set_attribute("qa.validation_kind", kind)
                 _mark_failed(span, "invalid_schema")
                 raise PlanError("invalid_schema", validation_kind=kind) from None
-            except ValueError, RecursionError:
-                _mark_failed(span, "invalid_schema")
-                raise PlanError("invalid_schema", validation_kind="invalid_json") from None
-            try:
-                plan.validate_against(prepared.context)
             except Mismatch as exc:
                 _mark_failed(span, "plan_mismatch")
                 span.set_attribute("qa.rule", exc.rule)
+                if exc.reason:
+                    span.set_attribute("qa.binding_reason", exc.reason)
                 span.set_attribute("qa.criterion_index", exc.index)
                 raise PlanError("plan_mismatch", mismatch=exc) from None
             except ValueError:
@@ -204,5 +197,17 @@ class PlanWorkflow:
             span.set_attribute("qa.criterion_count", len(plan.criteria))
             span.set_attribute("qa.scenario_count", sum(len(c.scenarios) for c in plan.criteria))
             span.set_status(StatusCode.OK)
-            span.set_attribute("qa.scenario_count", sum(len(c.scenarios) for c in plan.criteria))
             return plan
+
+    @staticmethod
+    def _build_plan(text: str, request: PlanRequestEnvelope) -> FunctionalPlan | FunctionalPlanV2:
+        if isinstance(request, PlanRequestEnvelopeV2):
+            try:
+                candidate = ModelPlanV2.parse_candidate(text)
+            except ValidationError:
+                raise
+            except ValueError, RecursionError:
+                raise PlanError("invalid_schema", validation_kind="invalid_json") from None
+            return bind_evidence(candidate, request.prepared_input)
+        legacy = ModelPlan.model_validate_json(text)
+        return FunctionalPlan(inputSha256=request.prepared_input.input_sha256, criteria=legacy.criteria)

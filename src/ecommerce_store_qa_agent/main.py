@@ -29,6 +29,8 @@ def _failure_metadata(error: PlanError) -> dict[str, str]:
     fields = {"qa_error_code": error.code}
     if error.mismatch:
         fields.update(qa_rule=error.mismatch.rule, qa_criterion_index=str(error.mismatch.index))
+        if error.mismatch.reason:
+            fields["qa_binding_reason"] = error.mismatch.reason
     if error.validation_kind in (
         "missing",
         "extra_forbidden",
