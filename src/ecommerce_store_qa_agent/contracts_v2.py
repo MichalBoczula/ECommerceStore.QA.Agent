@@ -257,11 +257,14 @@ class Check(E2EModel):
         return canonical
 
 
-class ScenarioV2(ScenarioFields):
+class ModelScenarioV2(ScenarioFields):
     amount: Amount
-    technical_source_ids: list[Text] = Field(min_length=1)
     readiness: Literal["ready", "requires_fixture"]
     checks: list[Check] = Field(min_length=1, max_length=32)
+
+
+class ScenarioV2(ModelScenarioV2):
+    technical_source_ids: list[Text] = Field(min_length=1)
 
     @computed_field
     @property
@@ -273,8 +276,12 @@ class CriterionPlanV2(CriterionFields[ScenarioV2]):
     pass
 
 
+class ModelCriterionV2(CriterionFields[ModelScenarioV2]):
+    pass
+
+
 class ModelPlanV2(E2EModel):
-    criteria: list[CriterionPlanV2] = Field(min_length=1)
+    criteria: list[ModelCriterionV2] = Field(min_length=1)
 
     @classmethod
     def parse_candidate(cls, text: str) -> Self:

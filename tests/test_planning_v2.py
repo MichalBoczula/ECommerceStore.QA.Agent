@@ -39,10 +39,11 @@ def test_version_is_per_request_and_schema_is_closed():
                 assert node["additionalProperties"] is False
                 assert set(node["required"]) == set(node["properties"])
         if not v2:
-            assert "ScenarioV2" not in schema["$defs"]
+            assert "ModelScenarioV2" not in schema["$defs"]
             return model_response(loads((FIXTURES / "model-plan.json").read_text(encoding="utf-8")))
-        scenario = schema["$defs"]["ScenarioV2"]["properties"]
-        assert {"checks", "amount", "technicalSourceIds", "readiness"} <= scenario.keys()
+        scenario = schema["$defs"]["ModelScenarioV2"]["properties"]
+        assert {"checks", "amount", "readiness"} <= scenario.keys()
+        assert "technicalSourceIds" not in dumps(schema)
         assert "assertions" not in scenario
         assert set(schema["$defs"]["Check"]["required"]) == {"field", "check", "expectedJson"}
         for keyword in ["maxItems", "minItems", "pattern", "minimum", "maximum", "minLength"]:
@@ -60,6 +61,7 @@ def test_version_is_per_request_and_schema_is_closed():
             if payload == REQUEST:
                 assert output["planningVersion"] == 2
                 for scenario in output["criteria"][0]["scenarios"]:
+                    assert scenario["technicalSourceIds"] == ["contract", f"bdd{scenario['amount']}", "rule"]
                     assert scenario["assertions"] == [
                         f"{c['field']} {c['check']} {c['expectedJson']}" for c in scenario["checks"]
                     ]
