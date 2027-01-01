@@ -45,3 +45,16 @@ Check the response status even for HTTP 200. Discard incomplete responses. Faile
 Pull requests run the offline suite, build a non-root linux/amd64 image, check readiness and invalid-input handling with networking disabled, and run Trivy. Publication uses the same verified archive on main pushes or manual main runs. Configure `DOCKER_USER` and `DOCKER_TOKEN` in GitHub Actions. Use the digest from the `image-reference` artifact for `docker.io/mb0101/ecommerce-store-qa-agent`.
 
 The intended Foundry name is `ecommerce-quality-assurance-hosted`. Deploy a candidate with Terraform and smoke-test its exact version and digest before pointing QA API at it. CI does not deploy to Azure.
+
+### Console diagnostics
+
+The hosted process emits one `qa.agent.completed` or `qa.agent.failed` line for each handled
+planning result, including elapsed milliseconds and the UUID from `x-client-run-id` as
+`planId` when available. Repeated attempts can share a plan ID. Use timestamps to distinguish them.
+No Application Insights connection is required for console logging.
+
+For failures, inspect `qa_error_code`, the semantic rule and zero-based criterion index when
+present, or the incomplete reason. For selected schema errors and provider HTTP failures
+the Responses metadata also carries `qa_validation_kind` or `qa_provider_status`.
+Incomplete responses retain the native `incomplete_details.reason`. Diagnostics exclude
+prompts, model values, field paths and exception messages. No automatic retries are added.

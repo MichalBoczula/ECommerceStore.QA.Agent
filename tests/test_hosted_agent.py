@@ -104,7 +104,7 @@ def test_readiness_does_not_call_model() -> None:
     upstream.assert_not_called()
 
 
-def test_propagates_truncation_status_without_publishing_partial_plan(spans: InMemorySpanExporter) -> None:
+def test_propagates_truncation_status_without_publishing_partial_plan(caplog, spans: InMemorySpanExporter) -> None:
     def incomplete(_request: Request) -> Response:
         return Response(
             200,
@@ -120,6 +120,7 @@ def test_propagates_truncation_status_without_publishing_partial_plan(spans: InM
     with agent(incomplete) as server:
         result = post_plan(server).json()
 
+    assert "reason=max_output_tokens qa_error_code=model_incomplete" in caplog.text
     assert result["status"] == "incomplete"
     assert result["incomplete_details"]["reason"] == "max_output_tokens"
     assert not result["output"]
