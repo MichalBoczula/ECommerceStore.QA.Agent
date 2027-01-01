@@ -6,7 +6,7 @@ from json import dumps, loads
 from unittest.mock import Mock
 
 import pytest
-from test_hosted_agent import EVIDENCE, FIXTURES, agent, model_response, post_plan
+from test_hosted_agent import EVIDENCE, FIXTURES, RUN_ID, agent, model_response, post_plan
 
 REQUEST = (FIXTURES / "request-v2.json").read_text(encoding="utf-8")
 CANDIDATE = (FIXTURES / "model-plan-v2.json").read_text(encoding="utf-8")
@@ -151,7 +151,7 @@ def test_invalid_v2_result_never_returns_a_partial_document(field, value):
     assert not result["output"]
 
 
-def test_semantic_failure_exposes_only_rule_and_index():
+def test_semantic_failure_exposes_only_rule_and_index(caplog):
     candidate = loads(CANDIDATE)
     candidate["criteria"][0]["scenarios"][0]["checks"][3]["expectedJson"] = '"PRIVATE_MODEL_TEXT"'
     upstream = Mock(return_value=model_response(candidate))
@@ -165,3 +165,16 @@ def test_semantic_failure_exposes_only_rule_and_index():
     }
     assert "PRIVATE_MODEL_TEXT" not in result.text
     assert not result.json()["output"]
+    assert f"qa.agent.failed planId={RUN_ID}" in caplog.text
+    assert "qa_rule=problem_value qa_criterion_index=0" in caplog.text
+    assert "PRIVATE_MODEL_TEXT" not in caplog.text
+
+
+def test_schema_diagnostics_do_not_echo_keys_or_values(caplog):
+    candidate = loads(CANDIDATE)
+    candidate["PRIVATE_KEY"] = "PRIVATE_VALUE"
+    with agent(Mock(return_value=model_response(candidate))) as server:
+        result = post_plan(server, REQUEST)
+    assert result.json()["metadata"]["qa_validation_kind"] == "extra_forbidden"
+    assert "qa_error_code=invalid_schema" in caplog.text
+    assert "PRIVATE_" not in result.text + caplog.text

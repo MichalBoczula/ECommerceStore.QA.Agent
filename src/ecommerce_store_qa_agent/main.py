@@ -1,7 +1,9 @@
+import logging
 from asyncio import Event, run
 from collections.abc import AsyncIterator
 from os import environ, getenv
 from re import fullmatch
+from time import monotonic
 from uuid import UUID
 
 from azure.ai.agentserver.core import configure_observability
@@ -19,6 +21,30 @@ from azure.identity.aio import DefaultAzureCredential
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, field_validator
 
 from .workflow import MODEL_TIMEOUT_SECONDS, PlanError, PlanWorkflow
+
+logger = logging.getLogger(__name__)
+
+
+def _failure_metadata(error: PlanError) -> dict[str, str]:
+    fields = {"qa_error_code": error.code}
+    if error.mismatch:
+        fields.update(qa_rule=error.mismatch.rule, qa_criterion_index=str(error.mismatch.index))
+    if error.validation_kind in (
+        "missing",
+        "extra_forbidden",
+        "json_invalid",
+        "invalid_json",
+        "value_error",
+        "literal_error",
+        "string_type",
+        "int_type",
+        "too_short",
+        "too_long",
+    ):
+        fields["qa_validation_kind"] = error.validation_kind
+    if error.provider_status is not None and 400 <= error.provider_status <= 599:
+        fields["qa_provider_status"] = str(error.provider_status)
+    return fields
 
 
 class Settings(BaseModel):
@@ -77,14 +103,7 @@ async def _failed_response(
     else:
         yield stream.emit_failed(
             message="The agent could not generate a validated QA plan.",
-            metadata={
-                "qa_error_code": error.code,
-                **(
-                    {"qa_rule": error.mismatch.rule, "qa_criterion_index": str(error.mismatch.index)}
-                    if error.mismatch
-                    else {}
-                ),
-            },
+            metadata=_failure_metadata(error),
         )
 
 
@@ -98,11 +117,28 @@ def create_app(workflow: PlanWorkflow, *, export_telemetry: bool = False) -> Res
     async def respond(
         request: CreateResponse, context: ResponseContext, _cancelled: Event
     ) -> TextResponse | AsyncIterator[ResponseStreamEvent]:
+        started = monotonic()
+        run_id = _run_id(context)
         payload = await _user_payload(context)
         try:
-            result = await workflow.generate(payload, _run_id(context))
+            result = await workflow.generate(payload, run_id)
         except PlanError as error:
+            fields = _failure_metadata(error)
+            logger.warning(
+                "qa.agent.failed planId=%s durationMs=%d reason=%s %s",
+                run_id,
+                (monotonic() - started) * 1000,
+                error.incomplete_reason or "-",
+                " ".join(f"{key}={value}" for key, value in fields.items()),
+            )
             return _failed_response(request, context, error, workflow.model)
+
+        logger.info(
+            "qa.agent.completed planId=%s durationMs=%d criteria=%d",
+            run_id,
+            (monotonic() - started) * 1000,
+            len(result.plan.criteria),
+        )
 
         def set_model(response: ResponseObject) -> None:
             response["model"] = result.model
@@ -113,6 +149,9 @@ def create_app(workflow: PlanWorkflow, *, export_telemetry: bool = False) -> Res
 
 
 async def serve() -> None:
+    logger.setLevel(logging.INFO)
+    logger.addHandler(logging.StreamHandler())
+    logger.propagate = False
     settings = Settings.model_validate(
         {
             "project_endpoint": getenv("FOUNDRY_PROJECT_ENDPOINT", ""),

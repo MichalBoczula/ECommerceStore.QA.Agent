@@ -21,9 +21,17 @@ type IncompleteReason = Literal["max_output_tokens", "content_filter"]
 
 class PlanError(Exception):
     def __init__(
-        self, code: str, *, mismatch: Mismatch | None = None, incomplete_reason: IncompleteReason | None = None
+        self,
+        code: str,
+        *,
+        mismatch: Mismatch | None = None,
+        incomplete_reason: IncompleteReason | None = None,
+        validation_kind: str | None = None,
+        provider_status: int | None = None,
     ) -> None:
         self.code = code
+        self.validation_kind = validation_kind
+        self.provider_status = provider_status
         self.mismatch = mismatch
         self.incomplete_reason = incomplete_reason
         super().__init__(code)
@@ -125,7 +133,7 @@ class PlanWorkflow:
                 if error.request_id:
                     span.set_attribute("qa.provider_request_id", error.request_id)
                 _mark_failed(span, "model_http_error")
-                raise PlanError("model_http_error") from None
+                raise PlanError("model_http_error", provider_status=error.status_code) from None
             except (AzureError, OpenAIError) as error:
                 code = "model_connection_error" if isinstance(error, APIConnectionError) else "model_unavailable"
                 _mark_failed(span, code)
@@ -176,14 +184,13 @@ class PlanWorkflow:
                     plan = FunctionalPlan(inputSha256=prepared.input_sha256, criteria=candidate.criteria)
             except ValidationError as exc:
                 span.set_attribute("qa.validation_count", exc.error_count())
-                span.set_attribute(
-                    "qa.validation_kind", exc.errors(include_input=False, include_context=False)[0]["type"]
-                )
+                kind = exc.errors(include_input=False, include_context=False)[0]["type"]
+                span.set_attribute("qa.validation_kind", kind)
                 _mark_failed(span, "invalid_schema")
-                raise PlanError("invalid_schema") from None
+                raise PlanError("invalid_schema", validation_kind=kind) from None
             except ValueError, RecursionError:
                 _mark_failed(span, "invalid_schema")
-                raise PlanError("invalid_schema") from None
+                raise PlanError("invalid_schema", validation_kind="invalid_json") from None
             try:
                 plan.validate_against(prepared.context)
             except Mismatch as exc:
