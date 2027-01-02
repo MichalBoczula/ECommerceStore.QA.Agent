@@ -43,6 +43,7 @@ def test_version_is_per_request_and_schema_is_closed():
             return model_response(loads((FIXTURES / "model-plan.json").read_text(encoding="utf-8")))
         scenario = schema["$defs"]["ModelScenarioV2"]["properties"]
         assert {"checks", "amount", "readiness"} <= scenario.keys()
+        assert "sourceIds" not in dumps(schema)
         assert "technicalSourceIds" not in dumps(schema)
         assert "assertions" not in scenario
         assert set(schema["$defs"]["Check"]["required"]) == {"field", "check", "expectedJson"}
@@ -61,6 +62,7 @@ def test_version_is_per_request_and_schema_is_closed():
             if payload == REQUEST:
                 assert output["planningVersion"] == 2
                 for scenario in output["criteria"][0]["scenarios"]:
+                    assert scenario["sourceIds"] == [f"result{scenario['amount']}"]
                     assert scenario["technicalSourceIds"] == ["contract", f"bdd{scenario['amount']}", "rule"]
                     assert scenario["assertions"] == [
                         f"{c['field']} {c['check']} {c['expectedJson']}" for c in scenario["checks"]

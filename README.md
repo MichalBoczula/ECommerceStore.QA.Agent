@@ -20,11 +20,14 @@ The runtime verifies the canonical planning input hash, the E2E revision and tem
 
 The model returns one proposed, partial or blocked entry per criterion. The runtime verifies coverage, unique scenario IDs and criterion-specific citations and adds the verified input digest. In v2 the runtime also adds `planningVersion` and derives display assertions from ordered checks with canonical JSON values. Historical Allure evidence cannot establish fixture readiness.
 
-### Deterministic technical evidence binding
+### Deterministic BA and technical evidence binding
 
-The v2 provider schema excludes `technicalSourceIds`. Supplying this field fails schema validation.
-The agent preserves the model's BA `sourceIds` and resolves the technical references from the pinned
-input before validating the full plan. The QA API still receives `technicalSourceIds` and checks them independently.
+The v2 provider schema excludes both citation lists. Either field supplied by the model fails schema validation.
+For each scenario the runtime resolves a unique BDD case and requires one passing Allure result for
+the same criterion, recorded amount and status. Its ID must belong to that BA criterion.
+Only this historical ID goes into `sourceIds`. The contract stays in `technicalSourceIds` even
+if the BA criterion also cites it. An unpaired input fails before inference. No match is guessed.
+The final plan still carries both lists for independent QA API validation. V1 keeps model-authored citations.
 
 | KAN-70 case | Required evidence for a scenario |
 | --- | --- |

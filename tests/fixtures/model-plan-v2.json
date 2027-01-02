@@ -7,9 +7,6 @@
         {
           "scenarioId": "E2E_Products_Reject_Negative",
           "title": "Reject amount -1",
-          "sourceIds": [
-            "result-1"
-          ],
           "given": "An isolated catalogue with known records",
           "when": "GET /mobile-phones?amount=-1",
           "then": "Return a validation problem for amount",
@@ -70,9 +67,6 @@
         {
           "scenarioId": "E2E_Products_Reject_Zero",
           "title": "Reject amount 0",
-          "sourceIds": [
-            "result0"
-          ],
           "given": "An isolated catalogue with known records",
           "when": "GET /mobile-phones?amount=0",
           "then": "Return a validation problem for amount",

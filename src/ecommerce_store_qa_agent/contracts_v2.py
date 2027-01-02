@@ -15,7 +15,7 @@ from .contracts import (
     PlanningInput,
     PlanRequestEnvelope,
     PreparedInput,
-    ScenarioFields,
+    ScenarioDesign,
     Text,
 )
 
@@ -257,13 +257,13 @@ class Check(E2EModel):
         return canonical
 
 
-class ModelScenarioV2(ScenarioFields):
+class ModelScenarioV2(ScenarioDesign):
     amount: Amount
     readiness: Literal["ready", "requires_fixture"]
     checks: list[Check] = Field(min_length=1, max_length=32)
 
 
-class ScenarioV2(ModelScenarioV2):
+class ScenarioV2(ModelScenarioV2, Cited):
     technical_source_ids: list[Text] = Field(min_length=1)
 
     @computed_field
