@@ -181,6 +181,28 @@ def _match_case(s: ModelScenarioV2, index: int, kind: str, bdd: list[Case]) -> C
     return matches[0]
 
 
+def _historical_id(context: PlanningInputV2, case: Case) -> str:
+    # A new positive limit may differ from the BDD example. Join on its recorded amount.
+    index = case.criterion_index
+    matches = [
+        c
+        for c in context.technical_evidence.cases
+        if c.kind == "allure"
+        and c.criterion_index == index
+        and c.amount == case.amount
+        and c.status == case.status
+        and c.execution_status == "passed"
+    ]
+    if not matches:
+        raise Mismatch("historical_variant", index, "missing_history")
+    if len(matches) != 1 or len(matches[0].source_ids) != 1:
+        raise Mismatch("historical_variant", index, "ambiguous_match")
+    ref = matches[0].source_ids[0]
+    if ref not in context.draft.process.acceptance_criteria[index].source_ids:
+        raise Mismatch("historical_variant", index, "wrong_history")
+    return ref
+
+
 def _technical_ids(ev: TechnicalEvidence, case: Case) -> list[str]:
     # Preserve contract / BDD / rule order even if projected rules are reordered.
     ids = [ev.contract_source_id, *case.source_ids]
@@ -190,7 +212,7 @@ def _technical_ids(ev: TechnicalEvidence, case: Case) -> list[str]:
 
 
 def bind_evidence(candidate: ModelPlanV2, prepared: PreparedInputV2) -> FunctionalPlanV2:
-    """Enrich only the model's scenarios. BA citations and checks remain untouched."""
+    """Bind both citation lists from verified evidence without changing model checks."""
     context = prepared.context
     ev = context.technical_evidence
     criteria = []
@@ -208,7 +230,11 @@ def bind_evidence(candidate: ModelPlanV2, prepared: PreparedInputV2) -> Function
         for scenario in item.scenarios:
             case = _match_case(scenario, index, kind, bdd)
             scenarios.append(
-                ScenarioV2(**scenario.model_dump(by_alias=True), technicalSourceIds=_technical_ids(ev, case))
+                ScenarioV2(
+                    **scenario.model_dump(by_alias=True),
+                    sourceIds=[_historical_id(context, case)],
+                    technicalSourceIds=_technical_ids(ev, case),
+                )
             )
         criteria.append(CriterionPlanV2(criterionIndex=index, status=item.status, scenarios=scenarios, gaps=item.gaps))
     return FunctionalPlanV2(planningVersion=2, inputSha256=prepared.input_sha256, criteria=criteria)
@@ -242,18 +268,11 @@ def _criterion(item: CriterionPlanV2, context: PlanningInputV2) -> None:
         if s.when != f"GET /mobile-phones?amount={s.amount}":
             raise Mismatch("request_amount", index)
         case = _match_case(s, index, kind, bdd)
-        historical = {
-            ref
-            for c in cases
-            if c.kind == "allure" and c.amount == case.amount and c.status == case.status
-            for ref in c.source_ids
-        }
+        historical = _historical_id(context, case)
         refs = set(s.source_ids)
-        if not historical:
-            raise Mismatch("historical_variant", index, "missing_history")
         if len(refs) != len(s.source_ids):
             raise Mismatch("historical_variant", index, "duplicate_source")
-        if refs & variants != historical:
+        if refs & variants != {historical}:
             raise Mismatch("historical_variant", index, "wrong_history")
         expected = _technical_ids(ev, case)
         if len(s.technical_source_ids) != len(expected) or set(s.technical_source_ids) != set(expected):

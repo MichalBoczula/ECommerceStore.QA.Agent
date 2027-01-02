@@ -35,6 +35,7 @@ def kan70():
     for item in candidate["criteria"]:
         item["criterionIndex"] = order.index(item["criterionIndex"])
         for scenario in item["scenarios"]:
+            del scenario["sourceIds"]
             del scenario["technicalSourceIds"]
     payload = loads(REQUEST)
     payload["preparedInput"]["context"] = context
@@ -56,6 +57,8 @@ def test_kan70_all_four_criteria(reverse):
     context = payload["preparedInput"]["context"]
     if reverse:
         context["technicalEvidence"]["cases"].reverse()
+        for criterion in context["draft"]["process"]["acceptanceCriteria"]:
+            criterion["sourceIds"].reverse()
         candidate["criteria"].reverse()
         _rehash(payload)
     result = generate(payload, candidate)
@@ -71,6 +74,7 @@ def test_kan70_all_four_criteria(reverse):
         assert scenario["sourceIds"] == [f"history{3 - index}"]
         assert scenario["technicalSourceIds"] == ["contract", bdd]
     assert items[2]["status"] == "partial"
+    assert {s["amount"]: s["sourceIds"] for s in items[2]["scenarios"]} == {-1: ["result-1"], 0: ["result0"]}
     assert {s["amount"]: s["technicalSourceIds"] for s in items[2]["scenarios"]} == {
         -1: ["contract", "bdd-1", "rule"],
         0: ["contract", "bdd0", "rule"],
@@ -84,7 +88,7 @@ def test_kan70_all_four_criteria(reverse):
     [
         (0, "case_variant"),
         (1, "empty_body"),
-        (2, "historical_variant"),
+        (2, "case_variant"),
         (3, "failure_gap"),
     ],
 )
@@ -96,7 +100,7 @@ def test_kan70_never_repairs_invalid_model_choices(index, rule, caplog):
     elif index == 1:
         item["scenarios"][0]["checks"][-1]["expectedJson"] = "[1]"
     elif index == 2:
-        item["scenarios"][0]["sourceIds"] = ["result0"]
+        item["scenarios"][0]["expectedStatus"] = 200
     else:
         item["gaps"] = ["PRIVATE_DETAIL"]
     result = generate(payload, candidate)
@@ -104,7 +108,7 @@ def test_kan70_never_repairs_invalid_model_choices(index, rule, caplog):
     meta = result["metadata"]
     assert meta["qa_rule"] == rule and meta["qa_criterion_index"] == str(index)
     if index in (0, 2):
-        reason = "no_match" if index == 0 else "wrong_history"
+        reason = "no_match"
         assert meta["qa_binding_reason"] == reason
         assert f"qa_binding_reason={reason}" in caplog.text
     assert "PRIVATE_DETAIL" not in dumps(result) + caplog.text
@@ -156,3 +160,45 @@ def test_model_cannot_supply_even_correct_technical_ids():
     assert not result["output"]
     assert result["metadata"]["qa_error_code"] == "invalid_schema"
     assert result["metadata"]["qa_validation_kind"] == "extra_forbidden"
+
+
+@pytest.mark.parametrize("ids", [["history3"], ["contract"], ["history2"], ["history3", "history3"]])
+def test_model_cannot_supply_ba_citations(ids):
+    payload, candidate = kan70()
+    ordered = next(i for i in candidate["criteria"] if i["criterionIndex"] == 0)
+    ordered["scenarios"][0]["sourceIds"] = ids
+    result = generate(payload, candidate)
+    assert not result["output"]
+    assert result["metadata"]["qa_error_code"] == "invalid_schema"
+    assert result["metadata"]["qa_validation_kind"] == "extra_forbidden"
+
+
+@pytest.mark.parametrize(
+    ("refs", "reason"), [(["contract"], "wrong_history"), (["history3", "history3"], "duplicate_source")]
+)
+def test_ac0_final_plan_checks_history_even_when_ba_allows_contract(refs, reason):
+    payload, candidate = kan70()
+    result = generate(payload, candidate)
+    output = loads(result["output"][0]["content"][0]["text"])
+    for item in output["criteria"]:
+        for scenario in item["scenarios"]:
+            del scenario["assertions"]
+            if item["criterionIndex"] == 0:
+                scenario["sourceIds"] = refs
+    plan = FunctionalPlanV2.model_validate(output)
+    with pytest.raises(Mismatch, match="historical_variant") as exc:
+        plan.validate_against(PlanningInputV2.model_validate_json(dumps(payload["preparedInput"]["context"])))
+    assert exc.value.reason == reason
+
+
+def test_unpaired_history_fails_before_model_call():
+    payload, _ = kan70()
+    cases = payload["preparedInput"]["context"]["technicalEvidence"]["cases"]
+    cases.remove(next(c for c in cases if c["criterionIndex"] == 0 and c["kind"] == "allure"))
+    _rehash(payload)
+    upstream = Mock()
+    with agent(upstream) as server:
+        result = post_plan(server, dumps(payload)).json()
+    upstream.assert_not_called()
+    assert result["metadata"]["qa_error_code"] == "invalid_input"
+    assert not result["output"]

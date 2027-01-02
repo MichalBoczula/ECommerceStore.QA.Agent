@@ -154,10 +154,9 @@ class PlanningInput(E2EModel):
         return self
 
 
-class ScenarioFields(E2EModel):
+class ScenarioDesign(E2EModel):
     scenario_id: Text = Field(pattern=r"^[A-Za-z0-9_.-]+$")
     title: Text
-    source_ids: list[Text] = Field(min_length=1)
     given: Text
     when: Text
     then: Text
@@ -165,11 +164,11 @@ class ScenarioFields(E2EModel):
     expected_status: int = Field(strict=True, ge=100, le=599)
 
 
-class Scenario(ScenarioFields):
+class Scenario(ScenarioDesign, Cited):
     assertions: list[Text] = Field(min_length=1)
 
 
-class CriterionFields[S: ScenarioFields](E2EModel):
+class CriterionFields[S: ScenarioDesign](E2EModel):
     criterion_index: int = Field(strict=True, ge=0)
     status: Literal["proposed", "partial", "blocked"]
     scenarios: list[S]

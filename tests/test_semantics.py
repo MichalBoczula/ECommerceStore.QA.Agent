@@ -18,6 +18,7 @@ def catalogue() -> tuple[Document, Document]:
     context = loads((FIXTURES / "request-v2.json").read_text())["preparedInput"]["context"]
     candidate = loads((FIXTURES / "model-plan-v2.json").read_text())
     for scenario in candidate["criteria"][0]["scenarios"]:
+        scenario["sourceIds"] = [f"result{scenario['amount']}"]
         scenario["technicalSourceIds"] = ["contract", f"bdd{scenario['amount']}", "rule"]
     draft = context["draft"]
     criteria = draft["process"]["acceptanceCriteria"]
